@@ -20,6 +20,12 @@
 			"database_id": "b80582ef-4fcb-4c30-a65f-bd6a6688a51d",
 			"migrations_dir": "drizzle"
 		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "PROMPT_VAULT_BUCKET",
+			"bucket_name": "prompt-vault"
+		}
 	]
 	/**
 	 * Smart Placement
