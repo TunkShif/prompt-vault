@@ -13,7 +13,7 @@
 		"postinstall": "npm run cf-typegen",
 		"preview": "pnpm run build && vite preview",
 		"typecheck": "pnpm run cf-typegen && react-router typegen && tsc -b",
-		"format": "biome format --write"
+		"format": "biome format --write ./app/"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.4.1",

@@ -67,14 +67,19 @@ export const verification = sqliteTable(
 	(table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
-export const prompt = sqliteTable("prompt", {
-	id: integer("id").primaryKey({ autoIncrement: true }),
-	title: text("title").notNull(),
-	content: text("content").notNull(),
-	previewUrl: text("preview_url").notNull(),
-	createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
-	updatedAt: text("updated_at")
-		.notNull()
-		.default(sql`(CURRENT_TIMESTAMP)`)
-		.$onUpdate(() => sql`(CURRENT_TIMESTAMP)`),
-});
+export const prompt = sqliteTable(
+	"prompt",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		content: text("content").notNull(),
+		previewKey: text("preview_key").notNull(),
+		previewContentType: text("preview_content_type").notNull().default("image/jpeg"),
+		userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+		createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+		updatedAt: text("updated_at")
+			.notNull()
+			.default(sql`(CURRENT_TIMESTAMP)`)
+			.$onUpdate(() => sql`(CURRENT_TIMESTAMP)`),
+	},
+	(table) => [index("prompt_user_id_created_at_idx").on(table.userId, table.createdAt)],
+);

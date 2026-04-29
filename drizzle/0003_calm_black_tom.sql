@@ -1,0 +1,1 @@
+ALTER TABLE `prompt` DROP COLUMN `title`;
