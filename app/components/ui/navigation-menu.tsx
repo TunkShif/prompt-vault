@@ -1,9 +1,8 @@
-import * as React from "react";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { cva } from "class-variance-authority";
 import { NavigationMenu as NavigationMenuPrimitive } from "radix-ui";
-
+import type * as React from "react";
 import { cn } from "~/lib/utils";
-import { CaretDownIcon } from "@phosphor-icons/react";
 
 function NavigationMenu({
 	className,
@@ -130,12 +129,12 @@ function NavigationMenuIndicator({
 
 export {
 	NavigationMenu,
-	NavigationMenuList,
-	NavigationMenuItem,
 	NavigationMenuContent,
-	NavigationMenuTrigger,
-	NavigationMenuLink,
 	NavigationMenuIndicator,
+	NavigationMenuItem,
+	NavigationMenuLink,
+	NavigationMenuList,
+	NavigationMenuTrigger,
 	NavigationMenuViewport,
 	navigationMenuTriggerStyle,
 };

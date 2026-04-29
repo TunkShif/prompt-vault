@@ -1,7 +1,6 @@
-import * as React from "react";
-
-import { cn } from "~/lib/utils";
 import { CaretDownIcon } from "@phosphor-icons/react";
+import type * as React from "react";
+import { cn } from "~/lib/utils";
 
 type NativeSelectProps = Omit<React.ComponentProps<"select">, "size"> & {
 	size?: "sm" | "default";

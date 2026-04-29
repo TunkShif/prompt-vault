@@ -6,6 +6,7 @@ import * as schema from "~/db/schema";
 
 export const auth = betterAuth({
 	appName: "Prompt Vault",
+	baseURL: env.BETTER_AUTH_BASE_URL,
 	secret: env.BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, {
 		provider: "sqlite",
