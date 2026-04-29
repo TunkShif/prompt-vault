@@ -1,16 +1,27 @@
 import { ClockCounterClockwiseIcon, PlusIcon, SignOutIcon, SparkleIcon, VaultIcon } from "@phosphor-icons/react";
-import { desc, eq } from "drizzle-orm";
-import { Link, redirect, useNavigate } from "react-router";
+import { count, desc, eq } from "drizzle-orm";
+import { Link, redirect, useNavigate, useSearchParams } from "react-router";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+	Pagination,
+	PaginationContent,
+	PaginationEllipsis,
+	PaginationItem,
+	PaginationLink,
+	PaginationNext,
+	PaginationPrevious,
+} from "~/components/ui/pagination";
 import { Separator } from "~/components/ui/separator";
 import { db } from "~/db/client";
 import { prompt } from "~/db/schema";
 import { auth } from "~/lib/auth.server";
 import { authClient } from "~/lib/auth-client";
 import type { Route } from "./+types/home";
+
+const PROMPTS_PER_PAGE = 9;
 
 export function meta() {
 	return [{ title: "Prompt Vault" }, { name: "description", content: "Your authenticated Prompt Vault home." }];
@@ -25,6 +36,30 @@ export async function loader({ request }: Route.LoaderArgs) {
 		throw redirect("/login");
 	}
 
+	const requestUrl = new URL(request.url);
+	const requestedPage = parsePageParam(requestUrl.searchParams.get("page"));
+	const [{ totalPrompts }] = await db
+		.select({
+			totalPrompts: count(),
+		})
+		.from(prompt)
+		.where(eq(prompt.userId, session.user.id));
+	const totalPages = Math.max(1, Math.ceil(totalPrompts / PROMPTS_PER_PAGE));
+	const currentPage = Math.min(requestedPage, totalPages);
+	const offset = (currentPage - 1) * PROMPTS_PER_PAGE;
+
+	if (requestUrl.searchParams.get("page") !== null && requestUrl.searchParams.get("page") !== String(currentPage)) {
+		if (currentPage <= 1) {
+			requestUrl.searchParams.delete("page");
+		} else {
+			requestUrl.searchParams.set("page", String(currentPage));
+		}
+
+		const query = requestUrl.searchParams.toString();
+
+		throw redirect(query ? `${requestUrl.pathname}?${query}` : requestUrl.pathname);
+	}
+
 	const prompts = await db
 		.select({
 			id: prompt.id,
@@ -34,9 +69,16 @@ export async function loader({ request }: Route.LoaderArgs) {
 		.from(prompt)
 		.where(eq(prompt.userId, session.user.id))
 		.orderBy(desc(prompt.createdAt))
-		.limit(24);
+		.limit(PROMPTS_PER_PAGE)
+		.offset(offset);
 
 	return {
+		pagination: {
+			currentPage,
+			perPage: PROMPTS_PER_PAGE,
+			totalPages,
+			totalPrompts,
+		},
 		prompts,
 		user: {
 			name: session.user.name,
@@ -48,11 +90,27 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 export default function Home({ loaderData }: Route.ComponentProps) {
 	const navigate = useNavigate();
-	const { prompts, user } = loaderData;
+	const [searchParams] = useSearchParams();
+	const { pagination, prompts, user } = loaderData;
+	const pageItems = getPaginationItems(pagination.currentPage, pagination.totalPages);
 
 	async function signOut() {
 		await authClient.signOut();
 		navigate("/login");
+	}
+
+	function pageHref(page: number) {
+		const params = new URLSearchParams(searchParams);
+
+		if (page <= 1) {
+			params.delete("page");
+		} else {
+			params.set("page", String(page));
+		}
+
+		const query = params.toString();
+
+		return query ? `/?${query}` : "/";
 	}
 
 	return (
@@ -105,7 +163,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 									<Badge variant="secondary">Recent</Badge>
 									<ClockCounterClockwiseIcon className="size-4 text-muted-foreground" weight="bold" />
 								</div>
-								<p className="mt-4 font-heading text-2xl font-semibold tracking-normal">{prompts.length}</p>
+								<p className="mt-4 font-heading text-2xl font-semibold tracking-normal">{pagination.totalPrompts}</p>
 								<p className="mt-1 text-sm leading-6 text-muted-foreground">Saved prompts in your vault.</p>
 							</div>
 						</CardContent>
@@ -195,10 +253,75 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 							</CardContent>
 						</Card>
 					)}
+
+					{pagination.totalPages > 1 ? (
+						<div className="flex flex-col items-center gap-3 border-t border-border pt-4 sm:flex-row sm:justify-between">
+							<p className="text-sm text-muted-foreground">
+								Page {pagination.currentPage} of {pagination.totalPages}
+							</p>
+							<Pagination className="mx-0 w-auto">
+								<PaginationContent>
+									<PaginationItem>
+										<PaginationPrevious
+											href={pageHref(Math.max(1, pagination.currentPage - 1))}
+											aria-disabled={pagination.currentPage === 1}
+											className={pagination.currentPage === 1 ? "pointer-events-none opacity-50" : undefined}
+										/>
+									</PaginationItem>
+									{pageItems.map((item) => (
+										<PaginationItem key={item}>
+											{typeof item === "number" ? (
+												<PaginationLink href={pageHref(item)} isActive={item === pagination.currentPage}>
+													{item}
+												</PaginationLink>
+											) : (
+												<PaginationEllipsis />
+											)}
+										</PaginationItem>
+									))}
+									<PaginationItem>
+										<PaginationNext
+											href={pageHref(Math.min(pagination.totalPages, pagination.currentPage + 1))}
+											aria-disabled={pagination.currentPage === pagination.totalPages}
+											className={
+												pagination.currentPage === pagination.totalPages ? "pointer-events-none opacity-50" : undefined
+											}
+										/>
+									</PaginationItem>
+								</PaginationContent>
+							</Pagination>
+						</div>
+					) : null}
 				</section>
 			</div>
 		</main>
 	);
+}
+
+function parsePageParam(value: string | null) {
+	const page = Number(value);
+
+	if (!Number.isInteger(page) || page < 1) {
+		return 1;
+	}
+
+	return page;
+}
+
+function getPaginationItems(currentPage: number, totalPages: number) {
+	if (totalPages <= 7) {
+		return Array.from({ length: totalPages }, (_, index) => index + 1);
+	}
+
+	if (currentPage <= 4) {
+		return [1, 2, 3, 4, 5, "end-ellipsis", totalPages] as const;
+	}
+
+	if (currentPage >= totalPages - 3) {
+		return [1, "start-ellipsis", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages] as const;
+	}
+
+	return [1, "start-ellipsis", currentPage - 1, currentPage, currentPage + 1, "end-ellipsis", totalPages] as const;
 }
 
 function promptExcerpt(content: string) {
