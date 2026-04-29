@@ -12,13 +12,16 @@
 		"dev": "react-router dev",
 		"postinstall": "npm run cf-typegen",
 		"preview": "pnpm run build && vite preview",
-		"typecheck": "npm run cf-typegen && react-router typegen && tsc -b"
+		"typecheck": "pnpm run cf-typegen && react-router typegen && tsc -b",
+		"format": "biome format --write"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.4.1",
+		"@better-auth/drizzle-adapter": "^1.6.9",
 		"@fontsource-variable/figtree": "^5.2.10",
 		"@fontsource-variable/geist": "^5.2.8",
 		"@phosphor-icons/react": "^2.1.10",
+		"better-auth": "^1.6.9",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"cmdk": "^1.1.1",
@@ -42,6 +45,7 @@
 		"vaul": "^1.1.2"
 	},
 	"devDependencies": {
+		"@biomejs/biome": "^2.4.13",
 		"@cloudflare/vite-plugin": "^1.13.5",
 		"@react-router/dev": "^7.10.0",
 		"@tailwindcss/vite": "^4.1.13",
