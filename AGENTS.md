@@ -8,7 +8,7 @@ This is a React Router 7 application targeting Cloudflare Workers. Application c
 
 Use `pnpm` for package scripts.
 
-- `pnpm run dev`: start the React Router development server.
+- `pnpm run dev`: start the React Router development server. Normally you don't need to run this.
 - `pnpm run build`: create a production build.
 - `pnpm run preview`: build and serve the app with Vite preview.
 - `pnpm run typecheck`: generate Cloudflare and React Router types, then run `tsc -b`.
@@ -33,3 +33,9 @@ Recent history uses concise Conventional Commit-style subjects, such as `feat(au
 ## Security & Configuration Tips
 
 Do not commit secrets. Required runtime bindings include `DB`, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET`; keep local values in environment-specific configuration. Rerun `pnpm run cf-typegen` after changing `wrangler.jsonc` bindings.
+
+<!-- react-router-guidelines-start -->
+
+- `data` property in `meta` function args is deprecated, use `loaderData` instead.
+
+<!-- react-router-guidelines-end -->
