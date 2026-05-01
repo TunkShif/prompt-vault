@@ -1,79 +1,149 @@
-# Welcome to React Router!
+# Prompt Vault
 
-A modern, production-ready template for building full-stack React applications using React Router.
+Prompt Vault is a private prompt library built with React Router 7 and deployed to Cloudflare Workers. Users sign in with GitHub, save reusable prompt text, upload a preview image, and manage their saved prompts from an authenticated dashboard.
 
 ## Features
 
-- 🚀 Server-side rendering
-- ⚡️ Hot Module Replacement (HMR)
-- 📦 Asset bundling and optimization
-- 🔄 Data loading and mutations
-- 🔒 TypeScript by default
-- 🎉 TailwindCSS for styling
-- 📖 [React Router docs](https://reactrouter.com/)
+- GitHub sign-in powered by Better Auth.
+- Authenticated prompt CRUD backed by Cloudflare D1 and Drizzle ORM.
+- Preview image uploads stored in Cloudflare R2.
+- Client-side preview image compression before upload.
+- Paginated dashboard with copy, edit, delete, and detail views.
+- Tailwind CSS and shadcn-style UI primitives.
 
-## Getting Started
+## Tech Stack
 
-### Installation
+- React 19 and React Router 7
+- TypeScript
+- Cloudflare Workers, D1, and R2
+- Better Auth
+- Drizzle ORM and Drizzle Kit
+- Tailwind CSS
+- Biome
 
-Install the dependencies:
+## Project Structure
 
-```bash
-npm install
+```text
+app/
+  components/        Shared app and UI components
+  db/                Drizzle client and schema
+  hooks/             Shared React hooks
+  lib/               Auth, prompt, and utility helpers
+  routes/            React Router route modules
+drizzle/             D1 migrations and Drizzle metadata
+public/              Static assets
+workers/app.ts       Cloudflare Worker entrypoint
+wrangler.jsonc       Cloudflare Workers configuration
 ```
 
-### Development
+## Prerequisites
 
-Start the development server with HMR:
+- Node.js compatible with the current Vite and Wrangler versions.
+- pnpm.
+- Cloudflare account resources for D1 and R2 when running against deployed infrastructure.
+- GitHub OAuth app credentials for authentication.
+
+## Environment
+
+Runtime bindings and secrets:
+
+- `DB`: Cloudflare D1 database binding.
+- `PROMPT_VAULT_BUCKET`: Cloudflare R2 bucket binding.
+- `BETTER_AUTH_URL`: public app URL used by Better Auth.
+- `BETTER_AUTH_SECRET`: Better Auth secret.
+- `GITHUB_CLIENT_ID`: GitHub OAuth client ID.
+- `GITHUB_CLIENT_SECRET`: GitHub OAuth client secret.
+
+The D1 database and R2 bucket bindings are configured in `wrangler.jsonc`. Keep secrets out of source control and set them through local Cloudflare/Wrangler configuration or the Cloudflare dashboard.
+
+After changing Cloudflare bindings in `wrangler.jsonc`, regenerate Worker types:
 
 ```bash
-npm run dev
+pnpm run cf-typegen
 ```
 
-Your application will be available at `http://localhost:5173`.
+## Installation
 
-## Previewing the Production Build
-
-Preview the production build locally:
+Install dependencies:
 
 ```bash
-npm run preview
+pnpm install
 ```
 
-## Building for Production
+## Development
+
+Start the React Router dev server:
+
+```bash
+pnpm run dev
+```
+
+The app is served locally by the development server, typically at `http://localhost:5173`.
+
+## Database
+
+Generate a Drizzle migration after schema changes:
+
+```bash
+pnpm run db:generate
+```
+
+Apply migrations to the local D1 database:
+
+```bash
+pnpm run db:migrate:local
+```
+
+Apply migrations to the remote D1 database:
+
+```bash
+pnpm run db:migrate:remote
+```
+
+## Verification
+
+Run type checking:
+
+```bash
+pnpm run typecheck
+```
 
 Create a production build:
 
 ```bash
-npm run build
+pnpm run build
+```
+
+Format app code with Biome:
+
+```bash
+pnpm run format
+```
+
+## Preview
+
+Build and serve the app with Vite preview:
+
+```bash
+pnpm run preview
 ```
 
 ## Deployment
 
-Deployment is done using the Wrangler CLI.
+Build and deploy to Cloudflare Workers:
 
-To build and deploy directly to production:
-
-```sh
-npm run deploy
+```bash
+pnpm run deploy
 ```
 
-To deploy a preview URL:
+To upload a Worker version for preview or staged rollout:
 
-```sh
-npx wrangler versions upload
+```bash
+pnpm exec wrangler versions upload
 ```
 
-You can then promote a version to production after verification or roll it out progressively.
+Promote or progressively roll out an uploaded version:
 
-```sh
-npx wrangler versions deploy
+```bash
+pnpm exec wrangler versions deploy
 ```
-
-## Styling
-
-This template comes with [Tailwind CSS](https://tailwindcss.com/) already configured for a simple default starting experience. You can use whatever CSS framework you prefer.
-
----
-
-Built with ❤️ using React Router.
