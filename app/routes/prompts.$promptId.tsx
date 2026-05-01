@@ -1,12 +1,11 @@
-import { ArrowLeftIcon, CalendarBlankIcon, CheckIcon, CopyIcon, ImageSquareIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, CalendarBlankIcon, ImageSquareIcon } from "@phosphor-icons/react";
 import { and, eq } from "drizzle-orm";
-import { useState } from "react";
 import { Link, redirect } from "react-router";
+import { CopyPromptButton } from "~/components/copy-prompt-button";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { Separator } from "~/components/ui/separator";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "~/components/ui/tooltip";
 import { db } from "~/db/client";
 import { prompt } from "~/db/schema";
 import { auth } from "~/lib/auth.server";
@@ -88,7 +87,7 @@ export default function PromptDetails({ loaderData }: Route.ComponentProps) {
 							<CardTitle>Prompt</CardTitle>
 							<CardDescription>Full saved prompt content.</CardDescription>
 							<CardAction>
-								<CopyPromptButton content={savedPrompt.content} />
+								<CopyPromptButton content={savedPrompt.content} showLabel />
 							</CardAction>
 						</CardHeader>
 						<CardContent>
@@ -145,62 +144,6 @@ export default function PromptDetails({ loaderData }: Route.ComponentProps) {
 			</div>
 		</main>
 	);
-}
-
-function CopyPromptButton({ content }: { content: string }) {
-	const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
-
-	async function copyPrompt() {
-		try {
-			await copyText(content);
-			setCopyState("copied");
-			window.setTimeout(() => setCopyState("idle"), 1600);
-		} catch {
-			setCopyState("failed");
-			window.setTimeout(() => setCopyState("idle"), 2200);
-		}
-	}
-
-	const isCopied = copyState === "copied";
-	const label = isCopied ? "Copied" : "Copy prompt";
-
-	return (
-		<TooltipProvider>
-			<Tooltip>
-				<TooltipTrigger asChild>
-					<Button type="button" variant="outline" size="sm" onClick={copyPrompt} aria-label={label}>
-						{isCopied ? <CheckIcon weight="bold" /> : <CopyIcon weight="bold" />}
-						{label}
-					</Button>
-				</TooltipTrigger>
-				<TooltipContent>{copyState === "failed" ? "Copy failed" : label}</TooltipContent>
-			</Tooltip>
-		</TooltipProvider>
-	);
-}
-
-async function copyText(value: string) {
-	if (navigator.clipboard?.writeText) {
-		await navigator.clipboard.writeText(value);
-		return;
-	}
-
-	const textarea = document.createElement("textarea");
-	textarea.value = value;
-	textarea.setAttribute("readonly", "");
-	textarea.style.position = "fixed";
-	textarea.style.top = "0";
-	textarea.style.left = "-9999px";
-	document.body.appendChild(textarea);
-	textarea.select();
-
-	try {
-		if (!document.execCommand("copy")) {
-			throw new Error("Copy command failed.");
-		}
-	} finally {
-		textarea.parentNode?.removeChild(textarea);
-	}
 }
 
 function promptTitle(content: string) {

@@ -1,6 +1,7 @@
 import { ClockCounterClockwiseIcon, PlusIcon, SignOutIcon, SparkleIcon, VaultIcon } from "@phosphor-icons/react";
 import { count, desc, eq } from "drizzle-orm";
 import { Link, redirect, useNavigate, useSearchParams } from "react-router";
+import { CopyPromptButton } from "~/components/copy-prompt-button";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -237,6 +238,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 											</Link>
 										</CardTitle>
 										<CardDescription>{formatSavedDate(savedPrompt.createdAt)}</CardDescription>
+										<CardAction>
+											<CopyPromptButton content={savedPrompt.content} />
+										</CardAction>
 									</CardHeader>
 								</Card>
 							))}
