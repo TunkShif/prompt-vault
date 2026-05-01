@@ -218,17 +218,23 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 						<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 							{prompts.map((savedPrompt) => (
 								<Card key={savedPrompt.id} size="sm" className="overflow-hidden">
-									<div className="aspect-4/3 overflow-hidden border-b border-border bg-muted">
+									<Link
+										to={`/prompts/${savedPrompt.id}`}
+										className="block aspect-4/3 overflow-hidden border-b border-border bg-muted"
+										aria-label="View prompt details"
+									>
 										<img
 											src={`/prompts/${savedPrompt.id}/preview`}
 											alt=""
-											className="size-full object-cover"
+											className="size-full object-cover transition-transform duration-200 hover:scale-105"
 											loading="lazy"
 										/>
-									</div>
+									</Link>
 									<CardHeader>
 										<CardTitle className="line-clamp-3 whitespace-pre-line text-base leading-6">
-											{promptExcerpt(savedPrompt.content)}
+											<Link to={`/prompts/${savedPrompt.id}`} className="hover:underline">
+												{promptExcerpt(savedPrompt.content)}
+											</Link>
 										</CardTitle>
 										<CardDescription>{formatSavedDate(savedPrompt.createdAt)}</CardDescription>
 									</CardHeader>
