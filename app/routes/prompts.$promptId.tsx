@@ -1,7 +1,8 @@
-import { ArrowLeftIcon, CalendarBlankIcon, ImageSquareIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, CalendarBlankIcon, ImageSquareIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { and, eq } from "drizzle-orm";
 import { Link, redirect } from "react-router";
 import { CopyPromptButton } from "~/components/copy-prompt-button";
+import { DeletePromptButton } from "~/components/delete-prompt-button";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
@@ -87,7 +88,16 @@ export default function PromptDetails({ loaderData }: Route.ComponentProps) {
 							<CardTitle>Prompt</CardTitle>
 							<CardDescription>Full saved prompt content.</CardDescription>
 							<CardAction>
-								<CopyPromptButton content={savedPrompt.content} showLabel />
+								<div className="flex items-center gap-2">
+									<CopyPromptButton content={savedPrompt.content} showLabel />
+									<Button asChild variant="outline" size="sm">
+										<Link to={`/prompts/${savedPrompt.id}/edit`}>
+											<PencilSimpleIcon weight="bold" />
+											Edit
+										</Link>
+									</Button>
+									<DeletePromptButton promptId={savedPrompt.id} showLabel />
+								</div>
 							</CardAction>
 						</CardHeader>
 						<CardContent>
