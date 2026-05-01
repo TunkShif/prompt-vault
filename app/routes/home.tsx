@@ -30,7 +30,7 @@ import { auth } from "~/lib/auth.server";
 import { authClient } from "~/lib/auth-client";
 import type { Route } from "./+types/home";
 
-const PROMPTS_PER_PAGE = 9;
+const PROMPTS_PER_PAGE = 12;
 
 export function meta() {
 	return [{ title: "Prompt Vault" }, { name: "description", content: "Your authenticated Prompt Vault home." }];

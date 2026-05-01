@@ -1,4 +1,5 @@
 import { ArrowLeftIcon, ImageSquareIcon, PlusIcon } from "@phosphor-icons/react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useActionData, useNavigation } from "react-router";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
@@ -111,7 +112,67 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Ac
 export default function NewPrompt() {
 	const actionData = useActionData<ActionData>();
 	const navigation = useNavigation();
+	const compressionRequestId = useRef(0);
+	const [compressionError, setCompressionError] = useState<string>();
+	const [previewUrl, setPreviewUrl] = useState<string>();
+	const [isCompressing, setIsCompressing] = useState(false);
 	const isSubmitting = navigation.state === "submitting";
+	const isSaving = isCompressing || isSubmitting;
+
+	useEffect(() => {
+		return () => {
+			if (previewUrl) {
+				URL.revokeObjectURL(previewUrl);
+			}
+		};
+	}, [previewUrl]);
+
+	async function handlePreviewChange(event: ChangeEvent<HTMLInputElement>) {
+		const input = event.currentTarget;
+		const preview = event.currentTarget.files?.[0];
+		const requestId = compressionRequestId.current + 1;
+		compressionRequestId.current = requestId;
+		setCompressionError(undefined);
+		setPreviewUrl((currentPreviewUrl) => {
+			if (currentPreviewUrl) {
+				URL.revokeObjectURL(currentPreviewUrl);
+			}
+
+			return undefined;
+		});
+
+		if (!preview) {
+			setIsCompressing(false);
+			return;
+		}
+
+		setIsCompressing(true);
+
+		try {
+			const compressedFile = await compressImage(preview);
+
+			if (compressionRequestId.current !== requestId) {
+				return;
+			}
+
+			const files = new DataTransfer();
+			files.items.add(compressedFile);
+			input.files = files.files;
+			setPreviewUrl(URL.createObjectURL(compressedFile));
+		} catch (error) {
+			if (compressionRequestId.current !== requestId) {
+				return;
+			}
+
+			console.error(error);
+			setCompressionError("The image could not be compressed. Try a different image.");
+			input.value = "";
+		} finally {
+			if (compressionRequestId.current === requestId) {
+				setIsCompressing(false);
+			}
+		}
+	}
 
 	return (
 		<main className="min-h-svh bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
@@ -140,12 +201,12 @@ export default function NewPrompt() {
 					</CardHeader>
 					<CardContent>
 						<Form method="post" encType="multipart/form-data" className="space-y-8">
-							{actionData?.error ? (
+							{actionData?.error || compressionError ? (
 								<div
 									className="border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
 									role="alert"
 								>
-									{actionData.error}
+									{compressionError ?? actionData?.error}
 								</div>
 							) : null}
 
@@ -177,9 +238,15 @@ export default function NewPrompt() {
 											type="file"
 											accept="image/jpeg,image/png,image/webp,image/gif"
 											aria-invalid={Boolean(actionData?.fieldErrors?.preview)}
+											onChange={handlePreviewChange}
 											required
 										/>
 									</div>
+									{previewUrl ? (
+										<div className="w-fit overflow-hidden border border-border bg-muted">
+											<img src={previewUrl} alt="" className="size-24 object-cover" />
+										</div>
+									) : null}
 									<FieldDescription>JPEG, PNG, WebP, or GIF. Maximum size is 5 MB.</FieldDescription>
 									<FieldError>{actionData?.fieldErrors?.preview}</FieldError>
 								</Field>
@@ -189,9 +256,9 @@ export default function NewPrompt() {
 								<Button asChild type="button" variant="outline">
 									<Link to="/">Cancel</Link>
 								</Button>
-								<Button type="submit" disabled={isSubmitting}>
+								<Button type="submit" disabled={isSaving}>
 									<PlusIcon weight="bold" />
-									{isSubmitting ? "Saving..." : "Save prompt"}
+									{isCompressing ? "Compressing..." : isSubmitting ? "Saving..." : "Save prompt"}
 								</Button>
 							</div>
 						</Form>
@@ -200,6 +267,34 @@ export default function NewPrompt() {
 			</div>
 		</main>
 	);
+}
+
+async function compressImage(file: File) {
+	const { default: Compressor } = await import("compressorjs");
+
+	return new Promise<File>((resolve, reject) => {
+		new Compressor(file, {
+			quality: 0.7,
+			maxWidth: 4096,
+			maxHeight: 4096,
+			success(result) {
+				if (result instanceof File) {
+					resolve(result);
+					return;
+				}
+
+				resolve(
+					new File([result], file.name, {
+						type: result.type || file.type,
+						lastModified: Date.now(),
+					}),
+				);
+			},
+			error(error) {
+				reject(error);
+			},
+		});
+	});
 }
 
 function imageExtension(contentType: string) {
