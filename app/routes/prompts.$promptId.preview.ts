@@ -5,6 +5,8 @@ import { prompt } from "~/db/schema";
 import { auth } from "~/lib/auth.server";
 import type { Route } from "./+types/prompts.$promptId.preview";
 
+const PREVIEW_CACHE_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
 export async function loader({ context, params, request }: Route.LoaderArgs) {
 	const session = await auth.api.getSession({
 		headers: request.headers,
@@ -41,7 +43,7 @@ export async function loader({ context, params, request }: Route.LoaderArgs) {
 
 	return new Response(object.body, {
 		headers: {
-			"Cache-Control": "private, max-age=3600",
+			"Cache-Control": `private, max-age=${PREVIEW_CACHE_MAX_AGE_SECONDS}`,
 			"Content-Type": object.httpMetadata?.contentType ?? savedPrompt.previewContentType,
 			ETag: object.httpEtag,
 		},
