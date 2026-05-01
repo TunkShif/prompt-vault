@@ -1,7 +1,26 @@
-import { ClockCounterClockwiseIcon, PlusIcon, SignOutIcon, SparkleIcon, VaultIcon } from "@phosphor-icons/react";
-import { count, desc, eq } from "drizzle-orm";
-import { Link, redirect, useNavigate, useSearchParams } from "react-router";
+import {
+	ClockCounterClockwiseIcon,
+	PlusIcon,
+	SignOutIcon,
+	SparkleIcon,
+	TrashIcon,
+	VaultIcon,
+	WarningIcon,
+} from "@phosphor-icons/react";
+import { and, count, desc, eq } from "drizzle-orm";
+import { Form, Link, redirect, useNavigate, useSearchParams } from "react-router";
 import { CopyPromptButton } from "~/components/copy-prompt-button";
+import {
+	AlertDialog,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogMedia,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "~/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -87,6 +106,54 @@ export async function loader({ request }: Route.LoaderArgs) {
 			image: session.user.image,
 		},
 	};
+}
+
+export async function action({ context, request }: Route.ActionArgs) {
+	const session = await auth.api.getSession({
+		headers: request.headers,
+	});
+
+	if (!session) {
+		throw redirect("/login");
+	}
+
+	const formData = await request.formData();
+	const intent = String(formData.get("intent") ?? "");
+
+	if (intent !== "delete-prompt") {
+		throw new Response("Unsupported action", { status: 400 });
+	}
+
+	const promptId = Number(formData.get("promptId"));
+
+	if (!Number.isInteger(promptId) || promptId < 1) {
+		throw new Response("Not found", { status: 404 });
+	}
+
+	const [savedPrompt] = await db
+		.select({
+			previewKey: prompt.previewKey,
+		})
+		.from(prompt)
+		.where(and(eq(prompt.id, promptId), eq(prompt.userId, session.user.id)))
+		.limit(1);
+
+	if (!savedPrompt) {
+		throw new Response("Not found", { status: 404 });
+	}
+
+	await db.delete(prompt).where(and(eq(prompt.id, promptId), eq(prompt.userId, session.user.id)));
+
+	try {
+		await context.cloudflare.env.PROMPT_VAULT_BUCKET.delete(savedPrompt.previewKey);
+	} catch (error) {
+		console.error(error);
+	}
+
+	const requestUrl = new URL(request.url);
+	const query = requestUrl.searchParams.toString();
+
+	throw redirect(query ? `${requestUrl.pathname}?${query}` : requestUrl.pathname);
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
@@ -239,7 +306,10 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 										</CardTitle>
 										<CardDescription>{formatSavedDate(savedPrompt.createdAt)}</CardDescription>
 										<CardAction>
-											<CopyPromptButton content={savedPrompt.content} />
+											<div className="flex items-center gap-2">
+												<CopyPromptButton content={savedPrompt.content} />
+												<DeletePromptButton promptId={savedPrompt.id} />
+											</div>
 										</CardAction>
 									</CardHeader>
 								</Card>
@@ -305,6 +375,39 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 				</section>
 			</div>
 		</main>
+	);
+}
+
+function DeletePromptButton({ promptId }: { promptId: number }) {
+	return (
+		<AlertDialog>
+			<AlertDialogTrigger asChild>
+				<Button type="button" variant="outline" size="icon-sm" aria-label="Delete prompt">
+					<TrashIcon weight="bold" />
+				</Button>
+			</AlertDialogTrigger>
+			<AlertDialogContent>
+				<AlertDialogHeader>
+					<AlertDialogMedia>
+						<WarningIcon weight="bold" />
+					</AlertDialogMedia>
+					<AlertDialogTitle>Delete prompt?</AlertDialogTitle>
+					<AlertDialogDescription>
+						This will permanently delete the saved prompt and its preview image.
+					</AlertDialogDescription>
+				</AlertDialogHeader>
+				<AlertDialogFooter>
+					<AlertDialogCancel>Cancel</AlertDialogCancel>
+					<Form method="post">
+						<input type="hidden" name="intent" value="delete-prompt" />
+						<input type="hidden" name="promptId" value={promptId} />
+						<Button type="submit" variant="destructive" className="w-full sm:w-auto">
+							Delete
+						</Button>
+					</Form>
+				</AlertDialogFooter>
+			</AlertDialogContent>
+		</AlertDialog>
 	);
 }
 
