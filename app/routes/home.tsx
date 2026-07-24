@@ -1,9 +1,10 @@
-import { MagnifyingGlassIcon, PencilSimpleIcon, PlusIcon, SignOutIcon } from "@phosphor-icons/react";
-import { and, count, desc, eq, like } from "drizzle-orm";
+import { PencilSimpleIcon, PlusIcon, SignOutIcon } from "@phosphor-icons/react";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { Link, redirect, useNavigate, useSearchParams } from "react-router";
 import { CopyPromptButton } from "~/components/copy-prompt-button";
 import { DeletePromptButton } from "~/components/delete-prompt-button";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import {
@@ -15,9 +16,8 @@ import {
 	PaginationNext,
 	PaginationPrevious,
 } from "~/components/ui/pagination";
-import { Input } from "~/components/ui/input";
 import { db } from "~/db/client";
-import { prompt } from "~/db/schema";
+import { prompt, promptTag, tag } from "~/db/schema";
 import { auth } from "~/lib/auth.server";
 import { authClient } from "~/lib/auth-client";
 import type { Route } from "./+types/home";
@@ -39,10 +39,24 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 	const requestUrl = new URL(request.url);
 	const requestedPage = parsePageParam(requestUrl.searchParams.get("page"));
-	const query = requestUrl.searchParams.get("q")?.trim() ?? "";
-	const where = query
-		? and(eq(prompt.userId, session.user.id), like(prompt.content, `%${query}%`))
-		: eq(prompt.userId, session.user.id);
+	const selectedTagIds = parseTagsParam(requestUrl.searchParams.get("tags"));
+
+	const userIdFilter = eq(prompt.userId, session.user.id);
+	const where =
+		selectedTagIds.length > 0
+			? and(
+					userIdFilter,
+					inArray(
+						prompt.id,
+						db
+							.select({ promptId: promptTag.promptId })
+							.from(promptTag)
+							.where(inArray(promptTag.tagId, selectedTagIds))
+							.groupBy(promptTag.promptId)
+							.having(sql`count(distinct ${promptTag.tagId}) = ${selectedTagIds.length}`),
+					),
+				)
+			: userIdFilter;
 
 	const [{ totalPrompts }] = await db
 		.select({
@@ -78,15 +92,53 @@ export async function loader({ request }: Route.LoaderArgs) {
 		.limit(PROMPTS_PER_PAGE)
 		.offset(offset);
 
+	const allTags = await db
+		.select({
+			id: tag.id,
+			name: tag.name,
+			count: count(promptTag.promptId),
+		})
+		.from(tag)
+		.leftJoin(promptTag, eq(promptTag.tagId, tag.id))
+		.where(eq(tag.userId, session.user.id))
+		.groupBy(tag.id, tag.name)
+		.orderBy(desc(count(promptTag.promptId)));
+
+	const promptTags =
+		prompts.length > 0
+			? groupTagsByPrompt(
+					(
+						await db
+							.select({
+								promptId: promptTag.promptId,
+								tagId: tag.id,
+								name: tag.name,
+							})
+							.from(promptTag)
+							.innerJoin(tag, eq(tag.id, promptTag.tagId))
+							.where(
+								inArray(
+									promptTag.promptId,
+									prompts.map((row) => row.id),
+								),
+							)
+					).filter((row): row is { promptId: number; tagId: number; name: string } => row.promptId !== null),
+				)
+			: {};
+
 	return {
+		allTags: allTags.map((row) => ({ id: row.id, name: row.name, count: row.count })),
 		pagination: {
 			currentPage,
 			perPage: PROMPTS_PER_PAGE,
 			totalPages,
 			totalPrompts,
 		},
-		prompts,
-		query,
+		prompts: prompts.map((row) => ({
+			...row,
+			tags: promptTags[row.id] ?? [],
+		})),
+		selectedTagIds,
 		user: {
 			name: session.user.name,
 			email: session.user.email,
@@ -98,8 +150,11 @@ export async function loader({ request }: Route.LoaderArgs) {
 export default function Home({ loaderData }: Route.ComponentProps) {
 	const navigate = useNavigate();
 	const [searchParams] = useSearchParams();
-	const { pagination, prompts, query, user } = loaderData;
+	const { allTags, pagination, prompts, selectedTagIds, user } = loaderData;
 	const pageItems = getPaginationItems(pagination.currentPage, pagination.totalPages);
+	const hasTags = allTags.length > 0;
+	const showEmptyVault = !selectedTagIds.length && pagination.totalPrompts === 0;
+	const showFilteredEmpty = Boolean(selectedTagIds.length) && prompts.length === 0;
 
 	async function signOut() {
 		await authClient.signOut();
@@ -117,6 +172,21 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
 		const q = params.toString();
 
+		return q ? `/?${q}` : "/";
+	}
+
+	function tagToggleHref(tagId: number) {
+		const params = new URLSearchParams(searchParams);
+		const next = selectedTagIds.includes(tagId)
+			? selectedTagIds.filter((id) => id !== tagId)
+			: [...selectedTagIds, tagId];
+		params.delete("page");
+		if (next.length === 0) {
+			params.delete("tags");
+		} else {
+			params.set("tags", next.join(","));
+		}
+		const q = params.toString();
 		return q ? `/?${q}` : "/";
 	}
 
@@ -148,7 +218,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 					</div>
 				</header>
 
-				{!query && pagination.totalPrompts === 0 ? (
+				{showEmptyVault ? (
 					<section>
 						<Card>
 							<CardContent className="flex flex-col items-start gap-4 p-8 sm:flex-row sm:items-center sm:justify-between">
@@ -169,23 +239,29 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 					</section>
 				) : (
 					<section className="space-y-4">
-						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-							<form method="get" action="/" className="w-full sm:max-w-sm">
-								<div className="relative">
-									<MagnifyingGlassIcon
-										className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-										weight="bold"
-									/>
-									<Input
-										name="q"
-										type="search"
-										placeholder="Search prompts by keyword…"
-										defaultValue={query}
-										className="pl-9"
-										autoComplete="off"
-									/>
+						{hasTags ? (
+							<div className="flex flex-col gap-2">
+								<div className="flex flex-wrap gap-2">
+									{allTags.map((item) => {
+										const active = selectedTagIds.includes(item.id);
+										return (
+											<Badge key={item.id} variant={active ? "default" : "secondary"} asChild>
+												<Link to={tagToggleHref(item.id)}>
+													{item.name}
+													<span className="ml-1 text-muted-foreground">{item.count}</span>
+												</Link>
+											</Badge>
+										);
+									})}
 								</div>
-							</form>
+								{selectedTagIds.length > 1 ? (
+									<p className="text-xs text-muted-foreground">Showing prompts that include all selected tags.</p>
+								) : null}
+							</div>
+						) : null}
+
+						<div className="flex items-center justify-between gap-3">
+							<h2 className="font-heading text-2xl font-semibold tracking-normal">Saved prompts</h2>
 							<p className="text-sm text-muted-foreground">
 								{pagination.totalPrompts} {pagination.totalPrompts === 1 ? "prompt" : "prompts"}
 							</p>
@@ -229,24 +305,38 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 												</div>
 											</CardAction>
 										</CardHeader>
+										{savedPrompt.tags.length > 0 ? (
+											<CardContent className="flex flex-wrap gap-1.5 pt-0">
+												{savedPrompt.tags.slice(0, 2).map((item) => (
+													<Badge key={item.id} variant="secondary" asChild>
+														<Link to={tagToggleHref(item.id)}>{item.name}</Link>
+													</Badge>
+												))}
+												{savedPrompt.tags.length > 2 ? (
+													<Badge variant="secondary">+{savedPrompt.tags.length - 2}</Badge>
+												) : null}
+											</CardContent>
+										) : null}
 									</Card>
 								))}
 							</div>
-						) : (
+						) : showFilteredEmpty ? (
 							<Card>
 								<CardContent className="flex flex-col items-start gap-4 p-8 sm:flex-row sm:items-center sm:justify-between">
 									<div>
-										<p className="font-heading text-2xl font-semibold tracking-normal">No prompts match “{query}”</p>
+										<p className="font-heading text-2xl font-semibold tracking-normal">
+											No prompts match the selected tags
+										</p>
 										<p className="mt-1 text-sm leading-6 text-muted-foreground">
-											Try a different keyword or clear the search to see all prompts.
+											Try removing one of the selected tags to widen the results.
 										</p>
 									</div>
 									<Button asChild variant="outline">
-										<Link to="/">Clear search</Link>
+										<Link to="/">Clear filters</Link>
 									</Button>
 								</CardContent>
 							</Card>
-						)}
+						) : null}
 
 						{pagination.totalPages > 1 ? (
 							<div className="flex flex-col items-center gap-3 border-t border-border pt-4 sm:flex-row sm:justify-between">
@@ -305,6 +395,21 @@ function parsePageParam(value: string | null) {
 	return page;
 }
 
+function parseTagsParam(value: string | null): number[] {
+	if (!value) {
+		return [];
+	}
+
+	return [
+		...new Set(
+			value
+				.split(",")
+				.map((id) => Number(id))
+				.filter((id) => Number.isInteger(id) && id > 0),
+		),
+	];
+}
+
 function getPaginationItems(currentPage: number, totalPages: number) {
 	if (totalPages <= 7) {
 		return Array.from({ length: totalPages }, (_, index) => index + 1);
@@ -342,4 +447,11 @@ function getInitials(name: string) {
 		.join("");
 
 	return initials || "PV";
+}
+
+function groupTagsByPrompt(rows: { promptId: number; tagId: number; name: string }[]) {
+	return rows.reduce<Record<number, { id: number; name: string }[]>>((acc, row) => {
+		(acc[row.promptId] ??= []).push({ id: row.tagId, name: row.name });
+		return acc;
+	}, {});
 }

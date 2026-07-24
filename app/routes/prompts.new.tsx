@@ -1,14 +1,17 @@
 import { ArrowLeftIcon, ImageSquareIcon, PlusIcon } from "@phosphor-icons/react";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Form, Link, redirect, useActionData, useNavigation } from "react-router";
+import { eq } from "drizzle-orm";
+import { TagInput } from "~/components/tag-input";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { db } from "~/db/client";
-import { prompt } from "~/db/schema";
+import { prompt, tag } from "~/db/schema";
 import { auth } from "~/lib/auth.server";
+import { syncPromptTags } from "~/lib/tags.server";
 import type { Route } from "./+types/prompts.new";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -31,7 +34,6 @@ export function meta() {
 		{ name: "description", content: "Save a new prompt with a preview image." },
 	];
 }
-
 export async function loader({ request }: Route.LoaderArgs) {
 	const session = await auth.api.getSession({
 		headers: request.headers,
@@ -41,7 +43,13 @@ export async function loader({ request }: Route.LoaderArgs) {
 		throw redirect("/login");
 	}
 
-	return null;
+	const existingTags = await db
+		.select({ name: tag.name })
+		.from(tag)
+		.where(eq(tag.userId, session.user.id))
+		.orderBy(tag.name);
+
+	return { existingTags: existingTags.map((row) => row.name) };
 }
 
 export async function action({ context, request }: Route.ActionArgs): Promise<ActionData | Response> {
@@ -88,12 +96,20 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Ac
 		});
 
 		try {
-			await db.insert(prompt).values({
-				content,
-				previewContentType: preview.type,
-				previewKey,
-				userId: session.user.id,
-			});
+			const [inserted] = await db
+				.insert(prompt)
+				.values({
+					content,
+					previewContentType: preview.type,
+					previewKey,
+					userId: session.user.id,
+				})
+				.returning({ id: prompt.id });
+
+			const tagNames = formData.getAll("tags").map((value) => String(value));
+			if (tagNames.length > 0) {
+				await syncPromptTags(inserted.id, session.user.id, tagNames);
+			}
 		} catch (error) {
 			await context.cloudflare.env.PROMPT_VAULT_BUCKET.delete(previewKey);
 			throw error;
@@ -109,7 +125,7 @@ export async function action({ context, request }: Route.ActionArgs): Promise<Ac
 	throw redirect("/");
 }
 
-export default function NewPrompt() {
+export default function NewPrompt({ loaderData }: Route.ComponentProps) {
 	const actionData = useActionData<ActionData>();
 	const navigation = useNavigation();
 	const compressionRequestId = useRef(0);
@@ -249,6 +265,18 @@ export default function NewPrompt() {
 									) : null}
 									<FieldDescription>JPEG, PNG, WebP, or GIF. Maximum size is 5 MB.</FieldDescription>
 									<FieldError>{actionData?.fieldErrors?.preview}</FieldError>
+								</Field>
+
+								<Field>
+									<FieldLabel htmlFor="tags">Tags</FieldLabel>
+									<TagInput
+										name="tags"
+										suggestions={loaderData.existingTags}
+										placeholder="Add tags (press Enter to add)…"
+									/>
+									<FieldDescription>
+										Tag your prompt to find it faster later. New tags are created automatically.
+									</FieldDescription>
 								</Field>
 							</FieldGroup>
 

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const user = sqliteTable("user", {
 	id: text("id").primaryKey(),
@@ -82,4 +82,27 @@ export const prompt = sqliteTable(
 			.$onUpdate(() => sql`(CURRENT_TIMESTAMP)`),
 	},
 	(table) => [index("prompt_user_id_created_at_idx").on(table.userId, table.createdAt)],
+);
+
+export const tag = sqliteTable(
+	"tag",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		name: text("name").notNull(),
+		userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+		createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+	},
+	(table) => [
+		index("tag_user_id_idx").on(table.userId),
+		uniqueIndex("tag_user_id_name_idx").on(table.userId, table.name),
+	],
+);
+
+export const promptTag = sqliteTable(
+	"prompt_tag",
+	{
+		promptId: integer("prompt_id").references(() => prompt.id, { onDelete: "cascade" }),
+		tagId: integer("tag_id").references(() => tag.id, { onDelete: "cascade" }),
+	},
+	(table) => [primaryKey({ columns: [table.promptId, table.tagId] }), index("prompt_tag_tag_id_idx").on(table.tagId)],
 );

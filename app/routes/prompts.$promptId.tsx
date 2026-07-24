@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CalendarBlankIcon, ImageSquareIcon, PencilSimpleIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, CalendarBlankIcon, ImageSquareIcon, PencilSimpleIcon, TagIcon } from "@phosphor-icons/react";
 import { and, eq } from "drizzle-orm";
 import { Link, redirect } from "react-router";
 import { CopyPromptButton } from "~/components/copy-prompt-button";
@@ -8,7 +8,7 @@ import { Button } from "~/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { Separator } from "~/components/ui/separator";
 import { db } from "~/db/client";
-import { prompt } from "~/db/schema";
+import { prompt, promptTag, tag } from "~/db/schema";
 import { auth } from "~/lib/auth.server";
 import type { Route } from "./+types/prompts.$promptId";
 
@@ -50,11 +50,17 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 		throw new Response("Not found", { status: 404 });
 	}
 
-	return { savedPrompt };
+	const promptTags = await db
+		.select({ id: tag.id, name: tag.name })
+		.from(tag)
+		.innerJoin(promptTag, eq(promptTag.tagId, tag.id))
+		.where(eq(promptTag.promptId, promptId));
+
+	return { savedPrompt, tags: promptTags };
 }
 
 export default function PromptDetails({ loaderData }: Route.ComponentProps) {
-	const { savedPrompt } = loaderData;
+	const { savedPrompt, tags } = loaderData;
 
 	return (
 		<main className="min-h-svh bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
@@ -143,6 +149,23 @@ export default function PromptDetails({ loaderData }: Route.ComponentProps) {
 										<p className="text-sm text-muted-foreground">Private image stored with this prompt.</p>
 									</div>
 								</div>
+								{tags.length > 0 ? (
+									<>
+										<Separator />
+										<div className="flex items-start gap-3">
+											<div className="grid size-9 shrink-0 place-items-center bg-muted text-muted-foreground">
+												<TagIcon weight="bold" />
+											</div>
+											<div className="flex flex-wrap gap-1.5 pt-1">
+												{tags.map((item) => (
+													<Badge key={item.id} variant="secondary" asChild>
+														<Link to={`/?tags=${item.id}`}>{item.name}</Link>
+													</Badge>
+												))}
+											</div>
+										</div>
+									</>
+								) : null}
 							</CardContent>
 						</Card>
 

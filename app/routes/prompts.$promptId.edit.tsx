@@ -1,13 +1,15 @@
 import { ArrowLeftIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { and, eq } from "drizzle-orm";
 import { Form, Link, redirect, useActionData, useNavigation } from "react-router";
+import { TagInput } from "~/components/tag-input";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Textarea } from "~/components/ui/textarea";
 import { db } from "~/db/client";
-import { prompt } from "~/db/schema";
+import { prompt, promptTag, tag } from "~/db/schema";
 import { auth } from "~/lib/auth.server";
+import { syncPromptTags } from "~/lib/tags.server";
 import type { Route } from "./+types/prompts.$promptId.edit";
 
 type ActionData = {
@@ -49,7 +51,23 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 		throw new Response("Not found", { status: 404 });
 	}
 
-	return { savedPrompt };
+	const existingTags = await db
+		.select({ name: tag.name })
+		.from(tag)
+		.where(eq(tag.userId, session.user.id))
+		.orderBy(tag.name);
+
+	const currentPromptTags = await db
+		.select({ name: tag.name })
+		.from(tag)
+		.innerJoin(promptTag, eq(promptTag.tagId, tag.id))
+		.where(eq(promptTag.promptId, promptId));
+
+	return {
+		currentTags: currentPromptTags.map((row) => row.name),
+		existingTags: existingTags.map((row) => row.name),
+		savedPrompt,
+	};
 }
 
 export async function action({ params, request }: Route.ActionArgs): Promise<ActionData | Response> {
@@ -86,6 +104,9 @@ export async function action({ params, request }: Route.ActionArgs): Promise<Act
 	if (!result.length) {
 		throw new Response("Not found", { status: 404 });
 	}
+
+	const tagNames = formData.getAll("tags").map((value) => String(value));
+	await syncPromptTags(promptId, session.user.id, tagNames);
 
 	throw redirect(`/prompts/${promptId}`);
 }
@@ -154,6 +175,19 @@ export default function EditPrompt({ loaderData }: Route.ComponentProps) {
 									/>
 									<FieldDescription>The preview image for this prompt will not change.</FieldDescription>
 									<FieldError>{actionData?.fieldErrors?.content}</FieldError>
+								</Field>
+
+								<Field>
+									<FieldLabel htmlFor="tags">Tags</FieldLabel>
+									<TagInput
+										name="tags"
+										defaultTags={loaderData.currentTags}
+										suggestions={loaderData.existingTags}
+										placeholder="Add tags (press Enter to add)…"
+									/>
+									<FieldDescription>
+										Tag your prompt to find it faster later. New tags are created automatically.
+									</FieldDescription>
 								</Field>
 							</FieldGroup>
 
